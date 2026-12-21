@@ -25,20 +25,22 @@ export async function seedUsers() {
     }
 
     let changed = false;
-    if (existing.username !== spec.username) {
+    if (!existing.usernameCustomized && existing.username !== spec.username) {
       existing.username = spec.username;
       changed = true;
     }
-    if (existing.name !== spec.name) {
+    if (!existing.nameCustomized && existing.name !== spec.name) {
       existing.name = spec.name;
       changed = true;
     }
-    const passwordMatches = await bcrypt.compare(spec.password, existing.passwordHash);
-    if (!passwordMatches) {
-      existing.passwordHash = await bcrypt.hash(spec.password, SALT_ROUNDS);
-      existing.tokenVersion = (existing.tokenVersion ?? 0) + 1;
-      changed = true;
-      console.log(`Updated password for user slot ${spec.envSlot}: invalidated old sessions`);
+    if (!existing.passwordCustomized) {
+      const passwordMatches = await bcrypt.compare(spec.password, existing.passwordHash);
+      if (!passwordMatches) {
+        existing.passwordHash = await bcrypt.hash(spec.password, SALT_ROUNDS);
+        existing.tokenVersion = (existing.tokenVersion ?? 0) + 1;
+        changed = true;
+        console.log(`Updated password for user slot ${spec.envSlot}: invalidated old sessions`);
+      }
     }
 
     if (changed) {

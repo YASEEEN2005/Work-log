@@ -31,6 +31,18 @@ const userSchema = new mongoose.Schema({
     unique: true,
     enum: [1, 2],
   },
+  nameCustomized: {
+    type: Boolean,
+    default: false,
+  },
+  usernameCustomized: {
+    type: Boolean,
+    default: false,
+  },
+  passwordCustomized: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 export function publicUser(user) {
