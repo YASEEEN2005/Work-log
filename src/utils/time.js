@@ -1,0 +1,49 @@
+export const SLOTS = [11, 12, 13, 14, 15];
+
+const IST_OFFSET_MS = 330 * 60000;
+
+export function istNow(now = new Date()) {
+  const d = new Date(now.getTime() + IST_OFFSET_MS);
+  return {
+    date: d.toISOString().slice(0, 10),
+    minutes: d.getUTCHours() * 60 + d.getUTCMinutes(),
+  };
+}
+
+export const isSunday = (date) => new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
+
+export function isValidDate(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+  const d = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date;
+}
+
+export function isValidMonth(month) {
+  return typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+}
+
+export function daysInMonth(month) {
+  const [year, m] = month.split('-').map(Number);
+  const count = new Date(Date.UTC(year, m, 0)).getUTCDate();
+  const days = [];
+  for (let day = 1; day <= count; day++) {
+    days.push(`${month}-${String(day).padStart(2, '0')}`);
+  }
+  return days;
+}
+
+// State of an EMPTY slot
+export function slotWindow(date, slot, now = new Date()) {
+  const t = istNow(now);
+  if (date > t.date) return 'UPCOMING';
+  if (date < t.date) return 'MISSED';
+  const start = SLOTS[slot] * 60;
+  if (t.minutes < start) return 'UPCOMING';
+  if (t.minutes < start + 120) return 'OPEN';
+  return 'MISSED';
+}
+
+export const isLate = (slot, now = new Date()) =>
+  istNow(now).minutes >= (SLOTS[slot] + 1) * 60;
