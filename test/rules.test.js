@@ -88,3 +88,29 @@ test('past and future dates, Sunday, startDate, and percentage rules', () => {
   assert.equal(computePercent(2, 1, 1), 75);
   assert.equal(computePercent(1, 1, 1), 67);
 });
+
+test('approved LEAVE and SWITCH slot rules', () => {
+  const day = '2026-12-26'; // Saturday
+
+  // Approved leave overrides UPCOMING/OPEN/MISSED and is excluded from missed %
+  const leaveReq = { type: 'LEAVE', status: 'APPROVED', targetHour: null };
+  assert.equal(entryStatus(day, 1, null, istDate(day, 15, 0), leaveReq), 'LEAVE');
+
+  // Pending leave does NOT turn slot into LEAVE yet
+  const pendingReq = { type: 'LEAVE', status: 'PENDING', targetHour: null };
+  assert.equal(entryStatus(day, 1, null, istDate(day, 12, 30), pendingReq), 'OPEN');
+
+  // Switched slot (12-1 moved to 18-19) opens at 18:00, late at 19:00, missed at 20:00
+  const switchReq = { type: 'SWITCH', status: 'APPROVED', targetHour: 18 };
+  assert.equal(entryStatus(day, 1, null, istDate(day, 12, 30), switchReq), 'UPCOMING');
+  assert.equal(entryStatus(day, 1, null, istDate(day, 17, 59), switchReq), 'UPCOMING');
+  assert.equal(entryStatus(day, 1, null, istDate(day, 18, 0), switchReq), 'OPEN');
+  assert.equal(isLate(1, istDate(day, 18, 59), 18), false);
+  assert.equal(isLate(1, istDate(day, 19, 0), 18), true);
+  assert.equal(entryStatus(day, 1, null, istDate(day, 19, 59), switchReq), 'OPEN');
+  assert.equal(entryStatus(day, 1, null, istDate(day, 20, 0), switchReq), 'MISSED');
+
+  // Switched to 23:00 caps cleanly at midnight (1440 min)
+  const lateSwitch = { type: 'SWITCH', status: 'APPROVED', targetHour: 23 };
+  assert.equal(entryStatus(day, 4, null, istDate(day, 23, 30), lateSwitch), 'OPEN');
+});

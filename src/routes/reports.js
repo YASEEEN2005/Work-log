@@ -1,6 +1,7 @@
 import express from 'express';
 import { auth } from '../middleware/auth.js';
 import { Entry } from '../models/Entry.js';
+import { SlotRequest } from '../models/SlotRequest.js';
 import { User } from '../models/User.js';
 import {
   istNow,
@@ -29,9 +30,10 @@ router.get('/daily', auth, async (req, res) => {
     return res.status(400).json({ error: 'INVALID_DATE' });
   }
 
-  const [users, entries] = await Promise.all([
+  const [users, entries, requests] = await Promise.all([
     User.find().sort({ envSlot: 1 }),
     Entry.find({ date }).select('user slot late'),
+    SlotRequest.find({ date }).select('user slot type targetHour status'),
   ]);
 
   const byUser = new Map();
@@ -39,6 +41,13 @@ router.get('/daily', auth, async (req, res) => {
     const uid = String(e.user);
     if (!byUser.has(uid)) byUser.set(uid, new Map());
     byUser.get(uid).set(e.slot, e);
+  }
+
+  const reqByUser = new Map();
+  for (const r of requests) {
+    const uid = String(r.user);
+    if (!reqByUser.has(uid)) reqByUser.set(uid, new Map());
+    reqByUser.get(uid).set(r.slot, r);
   }
 
   return res.json({
@@ -50,7 +59,8 @@ router.get('/daily', auth, async (req, res) => {
         date,
         u.startDate,
         byUser.get(uid) ?? new Map(),
-        now
+        now,
+        reqByUser.get(uid) ?? new Map()
       );
       return {
         id: uid,
@@ -77,9 +87,12 @@ router.get('/monthly', auth, async (req, res) => {
   const start = allDates[0];
   const end = allDates[allDates.length - 1];
 
-  const [users, entries] = await Promise.all([
+  const [users, entries, requests] = await Promise.all([
     User.find().sort({ envSlot: 1 }),
     Entry.find({ date: { $gte: start, $lte: end } }).select('user date slot late'),
+    SlotRequest.find({ date: { $gte: start, $lte: end } }).select(
+      'user date slot type targetHour status'
+    ),
   ]);
 
   const byUserDate = new Map();
@@ -91,16 +104,27 @@ router.get('/monthly', auth, async (req, res) => {
     userMap.get(e.date).set(e.slot, e);
   }
 
+  const reqByUserDate = new Map();
+  for (const r of requests) {
+    const uid = String(r.user);
+    if (!reqByUserDate.has(uid)) reqByUserDate.set(uid, new Map());
+    const userMap = reqByUserDate.get(uid);
+    if (!userMap.has(r.date)) userMap.set(r.date, new Map());
+    userMap.get(r.date).set(r.slot, r);
+  }
+
   return res.json({
     month,
     serverTime: now.toISOString(),
     users: users.map((u) => {
       const uid = String(u._id);
       const userMap = byUserDate.get(uid) ?? new Map();
+      const userReqMap = reqByUserDate.get(uid) ?? new Map();
       const totals = {
         onTime: 0,
         late: 0,
         missed: 0,
+        leave: 0,
         open: 0,
         upcoming: 0,
       };
@@ -115,12 +139,14 @@ router.get('/monthly', auth, async (req, res) => {
           date,
           u.startDate,
           userMap.get(date) ?? new Map(),
-          now
+          now,
+          userReqMap.get(date) ?? new Map()
         );
         const dayStats = countStatuses(slots);
         totals.onTime += dayStats.onTime;
         totals.late += dayStats.late;
         totals.missed += dayStats.missed;
+        totals.leave += dayStats.leave;
         totals.open += dayStats.open;
         totals.upcoming += dayStats.upcoming;
         days.push({ date, ...dayStats });

@@ -24,6 +24,10 @@ export function isValidMonth(month) {
   return typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
 }
 
+export function isValidTime(time) {
+  return typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
 export function daysInMonth(month) {
   const [year, m] = month.split('-').map(Number);
   const count = new Date(Date.UTC(year, m, 0)).getUTCDate();
@@ -34,16 +38,20 @@ export function daysInMonth(month) {
   return days;
 }
 
-// State of an EMPTY slot
-export function slotWindow(date, slot, now = new Date()) {
+// State of an EMPTY slot (supports optional rescheduled startHourOverride)
+export function slotWindow(date, slot, now = new Date(), startHourOverride = null) {
   const t = istNow(now);
   if (date > t.date) return 'UPCOMING';
   if (date < t.date) return 'MISSED';
-  const start = SLOTS[slot] * 60;
+  const baseHour = startHourOverride ?? SLOTS[slot];
+  const start = baseHour * 60;
+  const end = Math.min(start + 120, 1440);
   if (t.minutes < start) return 'UPCOMING';
-  if (t.minutes < start + 120) return 'OPEN';
+  if (t.minutes < end) return 'OPEN';
   return 'MISSED';
 }
 
-export const isLate = (slot, now = new Date()) =>
-  istNow(now).minutes >= (SLOTS[slot] + 1) * 60;
+export const isLate = (slot, now = new Date(), startHourOverride = null) => {
+  const baseHour = startHourOverride ?? SLOTS[slot];
+  return istNow(now).minutes >= (baseHour + 1) * 60;
+};

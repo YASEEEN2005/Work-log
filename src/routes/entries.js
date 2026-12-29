@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { auth } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
 import { Entry } from '../models/Entry.js';
+import { SlotRequest } from '../models/SlotRequest.js';
 import { User } from '../models/User.js';
 import {
   istNow,
@@ -27,9 +28,12 @@ router.get('/', auth, async (req, res) => {
     return res.status(400).json({ error: 'INVALID_DATE' });
   }
 
-  const [users, entries] = await Promise.all([
+  const [users, entries, requests] = await Promise.all([
     User.find().sort({ envSlot: 1 }),
     Entry.find({ date }).select('-history'),
+    SlotRequest.find({ date })
+      .populate('user', 'name')
+      .populate('reviewedBy', 'name'),
   ]);
 
   const byUser = new Map();
@@ -37,6 +41,13 @@ router.get('/', auth, async (req, res) => {
     const uid = String(e.user);
     if (!byUser.has(uid)) byUser.set(uid, new Map());
     byUser.get(uid).set(e.slot, e);
+  }
+
+  const reqByUser = new Map();
+  for (const r of requests) {
+    const uid = String(r.user?._id ?? r.user);
+    if (!reqByUser.has(uid)) reqByUser.set(uid, new Map());
+    reqByUser.get(uid).set(r.slot, r);
   }
 
   return res.json({
@@ -48,7 +59,8 @@ router.get('/', auth, async (req, res) => {
         date,
         u.startDate,
         byUser.get(uid) ?? new Map(),
-        now
+        now,
+        reqByUser.get(uid) ?? new Map()
       );
       return {
         id: uid,
@@ -79,11 +91,24 @@ router.post('/', auth, upload.array('images', 4), async (req, res) => {
     return res.status(400).json({ error: 'INVALID_INPUT' });
   }
 
-  if (
-    isSunday(date) ||
-    (req.user.startDate && date < req.user.startDate) ||
-    slotWindow(date, slot, now) !== 'OPEN'
-  ) {
+  if (isSunday(date) || (req.user.startDate && date < req.user.startDate)) {
+    return res.status(403).json({ error: 'SLOT_CLOSED' });
+  }
+
+  const slotReq = await SlotRequest.findOne({ user: req.user._id, date, slot });
+  if (slotReq && slotReq.type === 'LEAVE' && slotReq.status === 'APPROVED') {
+    return res.status(403).json({ error: 'ON_LEAVE' });
+  }
+
+  const overrideHour =
+    slotReq &&
+    slotReq.type === 'SWITCH' &&
+    slotReq.status === 'APPROVED' &&
+    Number.isInteger(slotReq.targetHour)
+      ? slotReq.targetHour
+      : null;
+
+  if (slotWindow(date, slot, now, overrideHour) !== 'OPEN') {
     return res.status(403).json({ error: 'SLOT_CLOSED' });
   }
 
@@ -99,7 +124,7 @@ router.post('/', auth, upload.array('images', 4), async (req, res) => {
       slot,
       text,
       images,
-      late: isLate(slot, now),
+      late: isLate(slot, now, overrideHour),
     });
     return res.status(201).json(serializeEntry(entry));
   } catch (err) {
