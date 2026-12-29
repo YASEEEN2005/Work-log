@@ -111,7 +111,7 @@ function serializeDoc(d) {
   };
 }
 
-function methodLabel(m) {
+function methodLabel(m, upiApp) {
   switch (m) {
     case 'bank':
       return 'Bank';
@@ -119,8 +119,13 @@ function methodLabel(m) {
       return 'Card';
     case 'cash':
       return 'Cash';
-    default:
+    default: {
+      const app = String(upiApp ?? '').toLowerCase();
+      if (app === 'gpay') return 'UPI · GPay';
+      if (app === 'phonepe') return 'UPI · PhonePe';
+      if (app === 'paytm') return 'UPI · Paytm';
       return 'UPI';
+    }
   }
 }
 
@@ -396,7 +401,7 @@ router.post(
           client.payments.push({
             amount: doc.payAmountPaise / 100,
             date: istNow(new Date(doc.receivedOnEpochMs ?? doc.issueDateEpochMs)).date,
-            method: methodLabel(doc.method),
+            method: methodLabel(doc.method, doc.upiApp),
             note: `Invoice ${doc.number}${doc.stage ? ` (${doc.stage})` : ''}`,
             recordedBy: req.user.name,
             recordedAt: new Date(),
@@ -578,7 +583,7 @@ router.patch(
         client.payments.push({
           amount: doc.payAmountPaise / 100,
           date: istNow(new Date(doc.receivedOnEpochMs ?? Date.now())).date,
-          method: methodLabel(doc.method),
+          method: methodLabel(doc.method, doc.upiApp),
           note: `Invoice ${doc.number}${doc.stage ? ` (${doc.stage})` : ''}`,
           recordedBy: req.user.name,
           recordedAt: new Date(),
@@ -635,7 +640,7 @@ router.patch('/:id/status', auth, async (req, res) => {
       client.payments.push({
         amount: doc.payAmountPaise / 100,
         date: istNow(new Date(doc.receivedOnEpochMs ?? Date.now())).date,
-        method: methodLabel(doc.method),
+        method: methodLabel(doc.method, doc.upiApp),
         note: `Invoice ${doc.number}${doc.stage ? ` (${doc.stage})` : ''}`,
         recordedBy: req.user.name,
         recordedAt: new Date(),
