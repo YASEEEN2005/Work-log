@@ -4,6 +4,7 @@ import { auth } from '../middleware/auth.js';
 import { uploadInvoice } from '../middleware/upload.js';
 import { Lead } from '../models/Lead.js';
 import { Client } from '../models/Client.js';
+import { GeneratedDocument } from '../models/GeneratedDocument.js';
 import { encryptSecret, decryptSecret } from '../utils/crypto.js';
 import { uploadImages, deleteUploadedKeys } from '../utils/storage.js';
 import { istNow, isValidDate, isValidTime } from '../utils/time.js';
@@ -546,9 +547,19 @@ router.delete('/clients/:id', auth, async (req, res) => {
   const client = await Client.findByIdAndDelete(req.params.id);
   if (!client) return res.status(404).json({ error: 'NOT_FOUND' });
 
-  const keys = (client.invoices ?? []).map((i) => i.key).filter(Boolean);
-  if (keys.length > 0) {
-    await deleteUploadedKeys(keys);
+  const linkedDocs = await GeneratedDocument.find({ clientId: client._id });
+  const keySet = new Set(
+    (client.invoices ?? []).map((i) => i.key).filter(Boolean)
+  );
+  for (const d of linkedDocs) {
+    if (d.pdfKey) keySet.add(d.pdfKey);
+    if (d.customUpiQrKey) keySet.add(d.customUpiQrKey);
+  }
+  if (linkedDocs.length > 0) {
+    await GeneratedDocument.deleteMany({ clientId: client._id });
+  }
+  if (keySet.size > 0) {
+    await deleteUploadedKeys([...keySet]);
   }
   return res.json({ ok: true });
 });

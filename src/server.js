@@ -8,6 +8,7 @@ import entryRoutes from './routes/entries.js';
 import reportRoutes from './routes/reports.js';
 import requestRoutes from './routes/requests.js';
 import managementRoutes from './routes/management.js';
+import invoiceRoutes from './routes/invoices.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -22,6 +23,7 @@ app.use('/entries', entryRoutes);
 app.use('/reports', reportRoutes);
 app.use('/requests', requestRoutes);
 app.use('/management', managementRoutes);
+app.use('/invoices', invoiceRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'NOT_FOUND' });
@@ -37,6 +39,9 @@ app.use((err, req, res, _next) => {
   }
   if (err?.code === 11000) {
     return res.status(409).json({ error: 'ALREADY_SUBMITTED' });
+  }
+  if (err?.name === 'ValidationError' || err?.name === 'CastError') {
+    return res.status(400).json({ error: 'INVALID_INPUT' });
   }
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'INVALID_INPUT' });
